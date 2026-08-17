@@ -1,0 +1,17 @@
+# OS junk
+.DS_Store
+Thumbs.db
+*.log
+.env
+
+# MySQL data volume (generated at container runtime, don't commit)
+mysql/data/*
+!mysql/data/.gitkeep
+
+# Redis data volume (generated at container runtime, don't commit)
+redis/data/*
+!redis/data/.gitkeep
+
+# Self-signed cert is fine to keep for a class project, but if you
+# regenerate your own locally you may not want to commit the key:
+# nginx/ssl/selfsigned.key

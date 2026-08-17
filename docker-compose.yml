@@ -1,0 +1,126 @@
+version: "3.8"
+
+services:
+
+  # ---------------------------------------------------------------
+  # 1) NGINX - reverse proxy / web server.
+  #    Port 80 -> php_main (Student Enrollment - Main System)
+  #    Port 81 -> php_micro (Course Directory - Microservice)
+  # ---------------------------------------------------------------
+  nginx:
+    image: nginx:alpine
+    container_name: enroll_nginx
+    ports:
+      - "80:80"
+      - "81:81"
+      - "443:443"
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d
+      - ./nginx/ssl:/etc/nginx/ssl
+      - ./workspace/main_system:/var/www/main_system
+      - ./workspace/microservice:/var/www/microservice
+    depends_on:
+      - php_main
+      - php_micro
+    networks:
+      - app_net
+
+  # ---------------------------------------------------------------
+  # 2) PHP_MAIN - dedicated container for the Main System
+  #    (Student Enrollment CRUD), served on port 80 via nginx.
+  # ---------------------------------------------------------------
+  php_main:
+    build:
+      context: ./php
+    container_name: enroll_php_main
+    volumes:
+      - ./php/conf.d/php.ini:/usr/local/etc/php/conf.d/custom.ini
+      - ./workspace/main_system:/var/www/main_system
+    depends_on:
+      - mysql
+    networks:
+      - app_net
+
+  # ---------------------------------------------------------------
+  # 3) PHP_MICRO - dedicated container for the Microservice
+  #    (Course Directory API), served on port 81 via nginx.
+  # ---------------------------------------------------------------
+  php_micro:
+    build:
+      context: ./php
+    container_name: enroll_php_micro
+    volumes:
+      - ./php/conf.d/php.ini:/usr/local/etc/php/conf.d/custom.ini
+      - ./workspace/microservice:/var/www/microservice
+    depends_on:
+      - mysql
+    networks:
+      - app_net
+
+  # ---------------------------------------------------------------
+  # 4) MYSQL - shared database server: two logical databases
+  #    (enrollment_db, course_db) created by mysql/init/init.sql
+  # ---------------------------------------------------------------
+  mysql:
+    image: mysql:8.0
+    container_name: enroll_mysql
+    command: --default-authentication-plugin=mysql_native_password
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE: enrollment_db
+      MYSQL_USER: appuser
+      MYSQL_PASSWORD: apppass
+    ports:
+      - "3306:3306"
+    volumes:
+      - ./mysql/init:/docker-entrypoint-initdb.d
+      - ./mysql/data:/var/lib/mysql
+    networks:
+      - app_net
+
+  # ---------------------------------------------------------------
+  # 5) PHPMYADMIN - database management UI
+  # ---------------------------------------------------------------
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin:latest
+    container_name: enroll_phpmyadmin
+    environment:
+      PMA_HOST: mysql
+      PMA_USER: root
+      PMA_PASSWORD: rootpass
+    ports:
+      - "8080:80"
+    depends_on:
+      - mysql
+    networks:
+      - app_net
+
+  # ---------------------------------------------------------------
+  # 6) REDIS - caching layer
+  # ---------------------------------------------------------------
+  redis:
+    image: redis:alpine
+    container_name: enroll_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - ./redis/data:/data
+    networks:
+      - app_net
+
+  # ---------------------------------------------------------------
+  # 7) WORKSPACE - dev shell container (composer, git, cli tools)
+  # ---------------------------------------------------------------
+  workspace:
+    image: devilbox/php-fpm:8.2-work
+    container_name: enroll_workspace
+    volumes:
+      - ./workspace:/shared/httpd
+    tty: true
+    networks:
+      - app_net
+
+networks:
+  app_net:
+    driver: bridge
